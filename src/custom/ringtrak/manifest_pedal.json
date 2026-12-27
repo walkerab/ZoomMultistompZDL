@@ -1,0 +1,47 @@
+{
+  "effect_name": "RingTrak",
+  "comment": "PEDAL BUILD manifest for RingTrak 0.01 (5-knob pitch-tracking ring modulator). build.py reads THIS file. The carrier follows the played note (Track On) at an interval set by Pitch, or sits at a fixed note (Track Off).",
+  "audio_func_name": "Fx_DLY_RingTrak",
+  "gid": 8,
+  "gid_comment": "0x08 = Delay category -> SONAME prefix ZDL_DLY_, like Klang (the proven ring-mod build). Delay is where this pack's custom effects live.",
+  "fxid": 980,
+  "fxid_comment": "Outside every range the pack reserves (403-499, 500-699, 700-899, 900-907, 914, 930-947, 950-957) and unused in tools/effects_db.json, including other collections.",
+  "fxid_version": "0.01",
+  "flags_byte": 1,
+  "dsp_cost": 25.0,
+  "dsp_cost_comment": "Provisional estimate (Klang-sized DSP plus a zero-crossing detector). Measure before release.",
+  "params": [
+    {
+      "name": "Track",
+      "max": 1,
+      "default": 1,
+      "comment": "params[5]. Off: carrier at a fixed note. On: carrier follows the played pitch."
+    },
+    {
+      "name": "Pitch",
+      "max": 72,
+      "default": 36,
+      "comment": "params[6]. Track On: interval from the played note, value - 36 semitones (-3..+3 octaves; 36 = unison, 48 = octave up). Track Off: fixed note C1 (32.7 Hz) + value semitones, up to C7 (2093 Hz); 36 = C4."
+    },
+    {
+      "name": "Wave",
+      "max": 3,
+      "default": 3,
+      "comment": "params[7]. Carrier shape: 0 Square, 1 Triangle, 2 Saw, 3 Sine. Square and saw are band-limited (polyBLEP)."
+    },
+    {
+      "name": "Dry",
+      "max": 100,
+      "default": 30,
+      "comment": "params[8]. Dry signal level."
+    },
+    {
+      "name": "Effect",
+      "max": 100,
+      "default": 80,
+      "comment": "params[9]. Ring-modulated signal level."
+    }
+  ],
+  "audio_nop": false,
+  "audio_nop_comment": "Set true for a UI-only smoke build before trusting the DSP."
+}

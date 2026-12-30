@@ -31,8 +31,8 @@ SELECTORS={
  'Rewire':{'Route':groups(['BDRCS','SCRDB','DSBCR','RCSBD','SBRDC'],lambda r:ladder(r,[.2,.4,.6,.8]))},
  'Stasis':{'Capture':groups(['Stomp','Release','Hold'],lambda r:r,2)},
  # RingTrak: the DSP reads round(norm*100) like Stasis. Order must match ringtrak.c.
- 'RingTrak':{'Track':groups(['Off','On'],lambda r:r,1),
-             'Wave':groups(['Sqr','Tri','Saw','Sine'],lambda r:r,3)},
+ 'RingTrak':{'Track':groups(['Off','Smth','Jump'],lambda r:r,2),
+             'Wave':groups(['Sqr','Tri','Saw','Sine','Sub','Fold','S&H','Self'],lambda r:r,7)},
  # Chopdly (Delay 947): every value is a named step; the DSP reads
  # round(norm*100) like Stasis. Order must match chopdly.c.
  'Chopdly':{

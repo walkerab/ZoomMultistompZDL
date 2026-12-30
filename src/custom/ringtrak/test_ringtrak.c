@@ -12,7 +12,7 @@
 #include "kernel.c"
 
 #define SR 44100
-enum { K_TRACK, K_PITCH, K_FINE, K_WAVE, K_SHAPE, K_GLIDE, K_LOCK, K_DRY, K_EFFECT };
+enum { K_EFFECT1, K_PITCH1, K_FINE1, K_EFFECT2, K_PITCH2, K_FINE2, K_WAVE, K_SHAPE, K_DRY };
 
 static float arena[16384];
 static float params[32];
@@ -28,13 +28,15 @@ static void defaults(void)
 {
     memset(params, 0, sizeof params);
     params[0] = 1.0f;
-    knob(K_TRACK, 1); knob(K_PITCH, 36); knob(K_FINE, 50); knob(K_WAVE, 3); knob(K_SHAPE, 50);
-    knob(K_GLIDE, 26); knob(K_LOCK, 50); knob(K_DRY, 30); knob(K_EFFECT, 80);
+    knob(K_EFFECT1, 80); knob(K_PITCH1, 36); knob(K_FINE1, 50);
+    knob(K_EFFECT2, 0); knob(K_PITCH2, 43); knob(K_FINE2, 50);
+    knob(K_WAVE, 3); knob(K_SHAPE, 50); knob(K_DRY, 30);
 }
 
 static void fresh(void) { memset(arena, 0, sizeof arena); defaults(); }
 
-static float carrier_hz(void) { return S->inc * SR; }
+static float carrier_hz(void) { return S->o1.inc * SR; }
+static float carrier2_hz(void) { return S->o2.inc * SR; }
 
 /* A plucked note: 8 harmonics at 1/k, 2 ms attack, exponential decay. */
 static double note_t;
@@ -77,13 +79,14 @@ static int lock_time(float f, float tol, int maxn)
     return -1;
 }
 
+
 static void test_labels(void)
 {
-    char s[8];
+    char s[8], s5[8];
     int v, n;
     for (v = 0; v <= 100; v++) {
         n = ZDL_GetLabel_2((unsigned)v, s); CHECK(n >= 1 && n <= 5 && (int)strlen(s) == n, "Fine %d label '%s'", v, s);
-        n = ZDL_GetLabel_5((unsigned)v, s); CHECK(n >= 1 && n <= 5 && (int)strlen(s) == n, "Glide %d label '%s'", v, s);
+        ZDL_GetLabel_5((unsigned)v, s5); CHECK(!strcmp(s, s5), "Fine1/Fine2 %d: '%s' vs '%s'", v, s, s5);
     }
     ZDL_GetLabel_2(50, s); CHECK(!strcmp(s, "0"), "Fine 50 '%s'", s);
     ZDL_GetLabel_2(62, s); CHECK(!strcmp(s, "+12c"), "Fine 62 '%s'", s);
@@ -91,61 +94,48 @@ static void test_labels(void)
     ZDL_GetLabel_2(49, s); CHECK(!strcmp(s, ".02Hz"), "Fine 49 '%s'", s);
     ZDL_GetLabel_2(10, s); CHECK(!strcmp(s, "2.8Hz"), "Fine 10 '%s'", s);
     ZDL_GetLabel_2(0, s); CHECK(!strcmp(s, "10Hz"), "Fine 0 '%s'", s);
-    ZDL_GetLabel_5(0, s); CHECK(!strcmp(s, "0"), "Glide 0 '%s'", s);
-    ZDL_GetLabel_5(1, s); CHECK(!strcmp(s, "2ms"), "Glide 1 '%s'", s);
-    ZDL_GetLabel_5(26, s); CHECK(!strcmp(s, "11ms"), "Glide 26 '%s'", s);
-    ZDL_GetLabel_5(100, s); CHECK(!strcmp(s, "2.0s"), "Glide 100 '%s'", s);
     printf("labels: Fine");
     for (v = 0; v <= 100; v += 10) { ZDL_GetLabel_2((unsigned)v, s); printf(" %d=%s", v, s); }
-    printf("\n        Glide");
-    for (v = 0; v <= 100; v += 10) { ZDL_GetLabel_5((unsigned)v, s); printf(" %d=%s", v, s); }
     printf("\n");
 }
 
+/* Both carriers follow a held note: 1 at unison, 2 a fifth up (Pitch2 43). */
 static void test_steady(void)
 {
     static const float fs[] = { 82.41f, 110.0f, 196.0f, 329.63f, 440.0f, 659.26f, 987.77f };
-    int mode, j;
-    for (mode = 1; mode <= 2; mode++) {
-        printf("steady %s:", mode == 1 ? "Smth" : "Jump");
-        for (j = 0; j < 7; j++) {
-            fresh(); knob(K_TRACK, (float)mode);
-            pluck(fs[j], 0.6f, 1.0f);
-            run_note(SR / 2);
-            float c = cents(carrier_hz(), fs[j]);
-            printf(" %.0fHz %+.1fc", fs[j], c);
-            CHECK(fabsf(c) < 5.0f, "%s %.2f Hz off by %.1f cents", mode == 1 ? "Smth" : "Jump", fs[j], c);
-        }
-        printf("\n");
+    const float fifth = 1.4983071f;
+    int j;
+    printf("steady (carrier 1 / carrier 2 a fifth up):");
+    for (j = 0; j < 7; j++) {
+        fresh();
+        pluck(fs[j], 0.6f, 1.0f);
+        run_note(SR / 2);
+        float c1 = cents(carrier_hz(), fs[j]), c2 = cents(carrier2_hz(), fs[j] * fifth);
+        printf(" %.0fHz %+.1f/%+.1fc", fs[j], c1, c2);
+        CHECK(fabsf(c1) < 5.0f && fabsf(c2) < 5.0f, "%.2f Hz off by %.1f / %.1f cents", fs[j], c1, c2);
     }
+    printf("\n");
 }
 
-/* Note changes: Smth (defaults) against Jump with Glide 0. */
 static void test_changes(void)
 {
     static const float pairs[][2] = { {110, 164.81f}, {110, 220}, {220, 110}, {659.26f, 110}, {110, 659.26f}, {82.41f, 87.31f} };
     int j;
-    printf("lock time after a pick (ms, carrier within 20 cents):\n");
+    printf("lock time after a pick (ms, carrier within 20 cents):");
     for (j = 0; j < 6; j++) {
-        int t[2], mode;
-        for (mode = 0; mode < 2; mode++) {
-            fresh();
-            if (mode) { knob(K_TRACK, 2); knob(K_GLIDE, 0); }
-            pluck(pairs[j][0], 0.6f, 0.5f);
-            run_note(SR / 2);
-            pluck(pairs[j][1], 0.6f, 0.5f);
-            t[mode] = lock_time(pairs[j][1], 20.0f, SR / 2);
-        }
-        printf("  %4.0f -> %4.0f Hz   Smth %5.1f   Jump %5.1f\n", pairs[j][0], pairs[j][1],
-               t[0] * 1000.0 / SR, t[1] * 1000.0 / SR);
-        CHECK(t[0] >= 0 && t[1] >= 0, "%.0f -> %.0f never locked (Smth %d, Jump %d)", pairs[j][0], pairs[j][1], t[0], t[1]);
-        CHECK(t[1] <= t[0], "%.0f -> %.0f: Jump (%d) slower than Smth (%d)", pairs[j][0], pairs[j][1], t[1], t[0]);
+        fresh();
+        pluck(pairs[j][0], 0.6f, 0.5f);
+        run_note(SR / 2);
+        pluck(pairs[j][1], 0.6f, 0.5f);
+        int t = lock_time(pairs[j][1], 20.0f, SR / 2);
+        printf(" %.0f->%.0f %.1f", pairs[j][0], pairs[j][1], t * 1000.0 / SR);
+        CHECK(t >= 0 && t < SR / 10, "%.0f -> %.0f locked after %d samples", pairs[j][0], pairs[j][1], t);
     }
+    printf("\n");
 }
 
-/* Lock: a steady 110 Hz sine with k stray 73.4 Hz cycles in it (lower: the
- * detector's low-pass, which follows the note, already smears higher strays).
- * The carrier follows the strays only when k reaches the readings Lock needs. */
+/* A steady 110 Hz sine with k stray 73.4 Hz cycles in it: one stray is
+ * ignored, two in a row are a new note (the 0.01 rule). */
 static float cyc_pos, cyc_period;
 static int cyc_left;
 static float cycle_sample(float steady, float stray)
@@ -160,83 +150,97 @@ static float cycle_sample(float steady, float stray)
     return s;
 }
 
-static void test_lock(void)
+static void test_strays(void)
 {
-    static const float locks[] = { 0, 50, 100 };
     const float steady = SR / 110.0f, stray = SR / 73.42f;
-    int j, strays, i, k;
-    printf("lock: stray cycles followed (Lock 0 / 50 / 100):");
+    int strays, i, k;
+    printf("stray cycles followed:");
     for (strays = 1; strays <= 3; strays++) {
-        printf(" %d strays", strays);
-        for (j = 0; j < 3; j++) {
-            fresh(); knob(K_GLIDE, 0); knob(K_LOCK, locks[j]);
-            cyc_pos = 0.0f; cyc_period = steady; cyc_left = 0;
-            int moved = 0; float far = 0.0f;
-            for (i = 0; i < SR; i += 8) {
-                if (i == 22048) cyc_left = strays + 1;   /* ~0.5 s; the current cycle finishes first */
-                for (k = 0; k < 8; k++) buf[k] = buf[k + 8] = cycle_sample(steady, stray);
-                host_process(params, buf, arena);
-                if (i >= 22048 && fabsf(cents(carrier_hz(), 110.0f)) > far) far = fabsf(cents(carrier_hz(), 110.0f));
-            }
-            int need = j + 1;
-            moved = far > 400.0f;                          /* most of the 700 cents down to the strays */
-            printf(" %s(%.0fc)", moved ? "yes" : "no", far);
-            CHECK(moved == (strays >= need), "Lock %.0f with %d stray cycles: %s", locks[j], strays, moved ? "followed" : "ignored");
+        fresh();
+        cyc_pos = 0.0f; cyc_period = steady; cyc_left = 0;
+        float far = 0.0f;
+        for (i = 0; i < SR; i += 8) {
+            if (i == 22048) cyc_left = strays + 1;   /* ~0.5 s; the current cycle finishes first */
+            for (k = 0; k < 8; k++) buf[k] = buf[k + 8] = cycle_sample(steady, stray);
+            host_process(params, buf, arena);
+            if (i >= 22048 && fabsf(cents(SR / S->period, 110.0f)) > far) far = fabsf(cents(SR / S->period, 110.0f));
         }
-        printf(";");
+        int moved = far > 600.0f;
+        printf(" %d: %s(%.0fc)", strays, moved ? "yes" : "no", far);
+        CHECK(moved == (strays >= 2), "%d stray cycles: %s", strays, moved ? "followed" : "ignored");
     }
     printf("\n");
 }
 
+/* Run a steady sine at f long enough for the tracker and glide to settle. */
+static void settle_sine(float f, int n)
+{
+    int i, k;
+    for (i = 0; i < n; i += 8) {
+        for (k = 0; k < 8; k++) buf[k] = buf[k + 8] = 0.3f * sinf(2.0f * (float)M_PI * f * (float)(i + k) / SR);
+        host_process(params, buf, arena);
+    }
+}
+
+/* Fine on each carrier, against the note the tracker holds (it wobbles ~0.002 Hz). */
 static void test_fine(void)
 {
     static const struct { int v; float want; } cases[] = { {50, 0}, {62, 12}, {100, 50}, {0, 10}, {10, 2.8131f}, {49, 0.02f} };
-    const float c4 = 261.6256f;
-    int j;
-    for (j = 0; j < 6; j++) {
-        fresh(); knob(K_TRACK, 0); knob(K_GLIDE, 0); knob(K_FINE, (float)cases[j].v);
-        pluck(220, 0.0f, 1.0f);
-        run_note(64);
-        float f = carrier_hz();
-        if (cases[j].v >= 50) CHECK(fabsf(cents(f, c4) - cases[j].want) < 0.1f, "Fine %d: %.2f cents", cases[j].v, cents(f, c4));
-        else CHECK(fabsf((f - c4) - cases[j].want) < 0.002f + 0.001f * cases[j].want, "Fine %d: +%.4f Hz", cases[j].v, f - c4);
+    int j, c;
+    for (c = 0; c < 2; c++) for (j = 0; j < 6; j++) {
+        fresh();
+        knob(K_PITCH2, 36);
+        knob(c ? K_FINE2 : K_FINE1, (float)cases[j].v);
+        settle_sine(220.0f, SR);
+        float note = SR / S->period, f = c ? carrier2_hz() : carrier_hz(), other = c ? carrier_hz() : carrier2_hz();
+        if (cases[j].v >= 50) CHECK(fabsf(cents(f, note) - cases[j].want) < 0.1f, "Fine%d %d: %.2f cents", c + 1, cases[j].v, cents(f, note));
+        else CHECK(fabsf((f - note) - cases[j].want) < 0.004f + 0.001f * cases[j].want, "Fine%d %d: +%.4f Hz", c + 1, cases[j].v, f - note);
+        CHECK(fabsf(cents(other, note)) < 0.05f, "Fine%d %d moved the other carrier %.2f cents", c + 1, cases[j].v, cents(other, note));
     }
 }
 
-/* Glide 100 (2 s): half of the move in pitch takes ln2 * 2 s, whatever the interval. */
-static void test_glide(void)
+/* Carrier 2 alone is the same as carrier 1 alone; both off leaves only Dry. */
+static void test_second(void)
 {
-    static const float to[] = { 48, 38 };
-    int j;
-    for (j = 0; j < 2; j++) {
-        fresh(); knob(K_TRACK, 0); knob(K_GLIDE, 100);
-        pluck(220, 0.0f, 1.0f);
-        run_note(SR * 20);                                 /* settle at C4 */
-        float f0 = carrier_hz(), f1 = f0 * exp2f((to[j] - 36) / 12.0f), mid = sqrtf(f0 * f1);
-        knob(K_PITCH, to[j]);
-        int n = 0;
-        while (carrier_hz() < mid && n < SR * 5) { run_note(8); n += 8; }
-        float sec = (float)n / SR;
-        printf("glide: Pitch 36 -> %.0f, half way in %.3f s\n", to[j], sec);
-        CHECK(fabsf(sec - 1.386f) < 0.07f, "Glide 100 to %.0f: half way at %.3f s", to[j], sec);
+    static float a[SR / 2 + 8], b[SR / 2 + 8];
+    int run, i, k, same = 1, dryOnly = 1;
+    for (run = 0; run < 3; run++) {
+        fresh();
+        if (run == 1) { knob(K_EFFECT1, 0); knob(K_EFFECT2, 80); knob(K_PITCH2, 36); }
+        if (run == 2) { knob(K_EFFECT1, 0); }
+        pluck(196.0f, 0.6f, 1.0f);
+        for (i = 0; i < SR / 2; i += 8) {
+            float in[8];
+            for (k = 0; k < 8; k++) { in[k] = note_sample(); buf[k] = buf[k + 8] = in[k]; }
+            host_process(params, buf, arena);
+            for (k = 0; k < 8; k++) {
+                if (run == 0) a[i + k] = buf[k];
+                if (run == 1) b[i + k] = buf[k];
+                if (run == 2 && fabsf(buf[k] - 0.3f * in[k]) > 1e-7f) dryOnly = 0;
+            }
+        }
     }
+    for (i = 0; i < SR / 2; i++) if (a[i] != b[i]) same = 0;
+    CHECK(same, "carrier 2 alone differs from carrier 1 alone");
+    CHECK(dryOnly, "Effect1 0 and Effect2 0 still left a ring signal");
 }
 
-/* Every wave and Shape at low, middle and high carriers: finite and bounded. */
+/* Every wave and Shape at low, middle and high carriers, both carriers at full: finite and bounded. */
 static void test_waves(void)
 {
     static const float shapes[] = { 0, 50, 100 }, pitches[] = { 0, 36, 72 };
     int w, s, p, i, k;
     for (w = 0; w <= 7; w++) for (s = 0; s < 3; s++) for (p = 0; p < 3; p++) {
-        fresh(); knob(K_TRACK, 0); knob(K_WAVE, (float)w); knob(K_SHAPE, shapes[s]); knob(K_PITCH, pitches[p]);
-        knob(K_DRY, 0); knob(K_EFFECT, 100);
+        fresh(); knob(K_WAVE, (float)w); knob(K_SHAPE, shapes[s]);
+        knob(K_PITCH1, pitches[p]); knob(K_PITCH2, 72 - pitches[p]); knob(K_FINE2, 30);
+        knob(K_DRY, 0); knob(K_EFFECT1, 100); knob(K_EFFECT2, 100);
         float peak = 0.0f; int bad = 0;
         for (i = 0; i < SR / 2; i += 8) {
             for (k = 0; k < 8; k++) buf[k] = buf[k + 8] = 0.5f * sinf(2.0f * (float)M_PI * 220.0f * (float)(i + k) / SR);
             host_process(params, buf, arena);
             for (k = 0; k < 16; k++) { if (!isfinite(buf[k])) bad = 1; if (fabsf(buf[k]) > peak) peak = fabsf(buf[k]); }
         }
-        CHECK(!bad && peak < 1.6f && peak > 0.05f, "wave %d shape %.0f pitch %.0f: peak %.3f%s", w, shapes[s], pitches[p], peak, bad ? " NaN" : "");
+        CHECK(!bad && peak < 3.2f && peak > 0.05f, "wave %d shape %.0f pitch %.0f: peak %.3f%s", w, shapes[s], pitches[p], peak, bad ? " NaN" : "");
     }
 }
 
@@ -255,7 +259,7 @@ static void test_self(void)
     static const float pitch[] = { 36, 24, 48 };
     int j, i, k;
     for (j = 0; j < 3; j++) {
-        fresh(); knob(K_WAVE, 7); knob(K_SHAPE, 0); knob(K_PITCH, pitch[j]); knob(K_DRY, 0); knob(K_EFFECT, 100);
+        fresh(); knob(K_WAVE, 7); knob(K_SHAPE, 0); knob(K_PITCH1, pitch[j]); knob(K_DRY, 0); knob(K_EFFECT1, 100);
         for (i = 0; i < SR; i += 8) {
             for (k = 0; k < 8; k++) buf[k] = buf[k + 8] = 0.5f * sinf(2.0f * (float)M_PI * 220.0f * (float)(i + k) / SR);
             host_process(params, buf, arena);
@@ -288,7 +292,8 @@ static void test_fuzz(void)
         for (k = 0; k < 8; k++) buf[k] = buf[k + 8] = ((r >> 24) % 7 == 0) ? 0.0f : note_sample();
         host_process(params, buf, arena);
         for (k = 0; k < 16; k++) if (!isfinite(buf[k])) bad = 1;
-        if (!(S->inc > 0.0f && S->inc <= RT_INC_MAX) || !(S->period >= RT_PERIOD_MIN && S->period <= RT_PERIOD_MAX + 1.0f)) bad = 2;
+        if (!(S->o1.inc > 0.0f && S->o1.inc <= RT_INC_MAX) || !(S->o2.inc > 0.0f && S->o2.inc <= RT_INC_MAX)
+            || !(S->period >= RT_PERIOD_MIN && S->period <= RT_PERIOD_MAX + 1.0f)) bad = 2;
     }
     CHECK(!bad, "fuzz: %s", bad == 1 ? "NaN/inf output" : "state out of range");
 }
@@ -298,9 +303,9 @@ int main(void)
     test_labels();
     test_steady();
     test_changes();
-    test_lock();
+    test_strays();
     test_fine();
-    test_glide();
+    test_second();
     test_waves();
     test_self();
     test_fuzz();

@@ -13,7 +13,7 @@ ROOT = HERE.parent.parent.parent
 sys.path.insert(0, str(ROOT / "build"))
 sys.path.insert(0, str(ROOT / "src" / "airwindows" / "common"))
 
-from linker import LinkerConfig, ObjFile, link, params_from_manifest  # noqa: E402
+from linker import RT_PCR_S21, LinkerConfig, ObjFile, link, params_from_manifest  # noqa: E402
 from manifest_params import write_param_header  # noqa: E402
 from custom_covers import make_cover  # noqa: E402
 from zdl_size_guard import check as size_check  # noqa: E402
@@ -54,6 +54,13 @@ def main() -> None:
     for sec in ObjFile(obj).sections:
         if sec["name"] in (".bss", ".far", ".fardata") or sec["name"].startswith(".switch"):
             assert sec["size"] == 0, f"unexpected {sec['name']} ({sec['size']} bytes)"
+
+    # The audio path makes no calls: every helper is inlined into .audio.
+    o = ObjFile(obj)
+    audio = o.get_section(".audio")
+    calls = [o.symbols[r["sym_idx"]]["name"] for r in o.relocs.get(audio["idx"], [])
+             if r["type"] == RT_PCR_S21 and o.symbols[r["sym_idx"]]["shndx"] != audio["idx"]]
+    assert not calls, f".audio calls out of its section: {sorted(set(calls))}"
 
     cfg = LinkerConfig(
         materialize_init=True,

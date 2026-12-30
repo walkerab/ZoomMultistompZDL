@@ -1,69 +1,69 @@
 {
   "effect_name": "RingTrak",
-  "comment": "PEDAL BUILD manifest for RingTrak 0.02 (9-knob pitch-tracking ring modulator). build.py reads THIS file. The carrier follows the played note (Track Smth or Jump) at an interval set by Pitch, or sits at a fixed note (Track Off). Track and Wave labels: build/selector_metadata.py; Fine and Glide labels: ZDL_GetLabel_2/_5 in ringtrak.c.",
+  "comment": "PEDAL BUILD manifest for RingTrak 0.03 (9-knob pitch-tracking ring modulator, two carriers). build.py reads THIS file. Both carriers follow the played note (the 0.01 tracker), each at its own interval. Wave labels: build/selector_metadata.py; Fine labels: ZDL_GetLabel_2/_5 in ringtrak.c.",
   "audio_func_name": "Fx_DLY_RingTrak",
   "gid": 8,
   "gid_comment": "0x08 = Delay category -> SONAME prefix ZDL_DLY_, like Klang (the proven ring-mod build). Delay is where this pack's custom effects live.",
   "fxid": 980,
   "fxid_comment": "Outside every range the pack reserves (403-499, 500-699, 700-899, 900-907, 914, 930-947, 950-957) and unused in tools/effects_db.json, including other collections.",
-  "fxid_version": "0.02",
+  "fxid_version": "0.03",
   "flags_byte": 1,
   "dsp_cost": 25.0,
-  "dsp_cost_comment": "Provisional estimate, unchanged from 0.01: only one wave is computed per sample. Measure before release.",
+  "dsp_cost_comment": "Provisional estimate, unchanged from 0.01. 0.03 computes a second carrier when Effect2 is above 0, so the real cost is higher with both on. Measure before release.",
   "params": [
     {
-      "name": "Track",
-      "max": 2,
-      "default": 1,
-      "comment": "params[5]. 0 Off: carrier at a fixed note. 1 Smth: the 0.01 tracker. 2 Jump: restarts at every pick and takes the first whole cycle of the new note."
+      "name": "Effect1",
+      "max": 100,
+      "default": 80,
+      "comment": "params[5]. Carrier 1 ring level."
     },
     {
-      "name": "Pitch",
+      "name": "Pitch1",
       "max": 72,
       "default": 36,
-      "comment": "params[6]. Tracking: interval from the played note, value - 36 semitones (36 = unison, 48 = octave up). Off: C1 (32.7 Hz) + value semitones, up to C7; 36 = C4. Self wave: <= 30 octave down, >= 42 octave up, else unison."
+      "comment": "params[6]. Carrier 1: value - 36 semitones from the played note (36 = unison, 48 = octave up). Self wave: <= 30 octave down, >= 42 octave up, else unison."
     },
     {
-      "name": "Fine",
+      "name": "Fine1",
       "max": 100,
       "default": 50,
-      "comment": "params[7]. 50 = no offset. 51..100: +1..+50 cents. 49..0: a constant 0.02..10 Hz above the carrier (log steps)."
+      "comment": "params[7]. 50 = no offset. 51..100: +1..+50 cents. 49..0: a constant 0.02..10 Hz above carrier 1 (log steps)."
+    },
+    {
+      "name": "Effect2",
+      "max": 100,
+      "default": 0,
+      "comment": "params[8]. Carrier 2 ring level. 0 = carrier 2 off (not computed)."
+    },
+    {
+      "name": "Pitch2",
+      "max": 72,
+      "default": 43,
+      "comment": "params[9]. Carrier 2: value - 36 semitones from the played note (36 = unison, 48 = octave up). Self wave: <= 30 octave down, >= 42 octave up, else unison."
+    },
+    {
+      "name": "Fine2",
+      "max": 100,
+      "default": 50,
+      "comment": "params[10]. 50 = no offset. 51..100: +1..+50 cents. 49..0: a constant 0.02..10 Hz above carrier 2 (log steps)."
     },
     {
       "name": "Wave",
       "max": 7,
       "default": 3,
-      "comment": "params[8]. 0 Sqr, 1 Tri, 2 Saw, 3 Sine, 4 Sub, 5 Fold, 6 S&H, 7 Self. Square, saw and sub are band-limited (polyBLEP)."
+      "comment": "params[11]. 0 Sqr, 1 Tri, 2 Saw, 3 Sine, 4 Sub, 5 Fold, 6 S&H, 7 Self. Square, saw and sub are band-limited (polyBLEP). Both carriers."
     },
     {
       "name": "Shape",
       "max": 100,
       "default": 50,
-      "comment": "params[9]. Bends the wave; 50 = the plain wave. Sqr pulse width 5..95 %, Tri skew, Saw square..saw..octave saw, Sine phase distortion, Sub sine..sub-octave square, Fold depth, S&H steps..smooth, Self square..smooth."
-    },
-    {
-      "name": "Glide",
-      "max": 100,
-      "default": 26,
-      "comment": "params[10]. 0 = instant, 1..100 = 2 ms..2 s, even in pitch. 26 (~11 ms) = the 0.01 glide."
-    },
-    {
-      "name": "Lock",
-      "max": 100,
-      "default": 50,
-      "comment": "params[11]. Readings needed for a new note: 0..33 one, 34..67 two in a row (0.01), 68..100 three. A held note moves 2^(-Lock/50) of the way to each reading (50 = half, the 0.01 value)."
+      "comment": "params[12]. Bends the wave; 50 = the plain wave. Sqr pulse width 5..95 %, Tri skew, Saw square..saw..octave saw, Sine phase distortion, Sub sine..sub-octave square, Fold depth, S&H steps..smooth, Self square..smooth."
     },
     {
       "name": "Dry",
       "max": 100,
       "default": 30,
-      "comment": "params[12]. Dry signal level."
-    },
-    {
-      "name": "Effect",
-      "max": 100,
-      "default": 80,
-      "comment": "params[13]. Ring-modulated signal level."
+      "comment": "params[13]. Dry signal level."
     }
   ],
   "audio_nop": false,
